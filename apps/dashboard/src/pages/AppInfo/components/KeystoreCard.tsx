@@ -54,6 +54,19 @@ export const KeystoreCard = ({ isLoading, appData }: KeystoreCardProps) => {
               </div>
             )}
 
+            {appData?.keys?.mode === 'gcp-secret-manager' && (
+              <div className="space-y-3 border-t pt-4">
+                <KeyPathRow
+                  label="Public key secret version"
+                  value={appData.keys.publicSecretName}
+                />
+                <KeyPathRow
+                  label="Private key secret version"
+                  value={appData.keys.privateSecretName}
+                />
+              </div>
+            )}
+
             {appData?.keys?.mode === 'database' && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 The key pair used to sign updates is stored encrypted in the database. There is

@@ -246,6 +246,60 @@ func TestValidateKeys_RejectsCrossModeFields(t *testing.T) {
 	}
 }
 
+func TestValidateKeys_GCPSMMode(t *testing.T) {
+	const public = "projects/p/secrets/xprem-public/versions/1"
+	const private = "projects/p/secrets/xprem-private/versions/latest"
+
+	t.Run("accepts version resource names in DB mode", func(t *testing.T) {
+		t.Setenv("DB_URL", "postgres://fake")
+		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private}
+		require.NoError(t, ValidateKeys(&k, "keysConfig"))
+	})
+	t.Run("rejects without DB_URL", func(t *testing.T) {
+		t.Setenv("DB_URL", "")
+		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private}
+		err := ValidateKeys(&k, "keysConfig")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "not allowed when DB_URL is not set")
+	})
+
+	t.Setenv("DB_URL", "postgres://fake")
+	cases := map[string]struct {
+		keys    KeysConfig
+		message string
+	}{
+		"missing public":  {KeysConfig{Mode: KeysModeGCPSM, PrivateSecretName: private}, "requires"},
+		"missing private": {KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public}, "requires"},
+		"with aws-sm field": {
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private, PublicSecretId: "leaked"},
+			"must not set",
+		},
+		"bare secret name": {
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: "projects/p/secrets/xprem-public", PrivateSecretName: private},
+			"keysConfig.publicSecretName",
+		},
+		"secret id instead of resource name": {
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: "xprem-private"},
+			"keysConfig.privateSecretName",
+		},
+		"database with gcp-sm field": {
+			KeysConfig{Mode: KeysModeDatabase, PrivateSecretName: private},
+			"must not set",
+		},
+		"aws-sm with gcp-sm field": {
+			KeysConfig{Mode: KeysModeAWSSM, PublicSecretId: "/p", PrivateSecretId: "/q", PublicSecretName: public},
+			"must not set",
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := ValidateKeys(&c.keys, "keysConfig")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), c.message)
+		})
+	}
+}
+
 func TestValidateKeys_EnvironmentMode_RejectsInvalidBase64(t *testing.T) {
 	// Base64 that does not decode (padding mismatch) must fail at boot,
 	// not at the first manifest sign.

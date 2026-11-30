@@ -60,8 +60,9 @@ func (s *AppService) createApp(ctx context.Context, appId uuid.UUID, displayName
 		return "", err
 	}
 	// Apps are only ever created through the control plane, the bucket repository
-	// rejects InsertApp, so creation always happens at runtime, from the
-	// dashboard, which offers only database and aws-secrets-manager. Neither
+	// rejects InsertApp, so creation always happens at runtime, through the
+	// dashboard or the API, which offer only the database and secret manager
+	// modes. Neither
 	// legacy mode can carry usable key material for a new app: local key paths
 	// would have to already exist on every replica and cannot be provisioned
 	// from the UI, and the apps table has no column for an inline b64 key, so an
@@ -75,8 +76,8 @@ func (s *AppService) createApp(ctx context.Context, appId uuid.UUID, displayName
 	// it seals such keys into mode=database instead.
 	if keysConfig.Mode == config.KeysModeLocal || keysConfig.Mode == config.KeysModeEnvironment {
 		return "", validation.Errorf("keysConfig.mode",
-			"%q is not supported when creating an app: it cannot be provisioned from the dashboard, use %q or %q",
-			keysConfig.Mode, config.KeysModeDatabase, config.KeysModeAWSSM)
+			"%q is not supported when creating an app: it cannot be provisioned from the dashboard, use %q, %q or %q",
+			keysConfig.Mode, config.KeysModeDatabase, config.KeysModeAWSSM, config.KeysModeGCPSM)
 	}
 	if err := config.ValidateKeys(&keysConfig, "keysConfig"); err != nil {
 		// Surface as a validation error so the handler answers 400, not 500.
@@ -122,6 +123,21 @@ func (s *AppService) createApp(ctx context.Context, appId uuid.UUID, displayName
 	case config.KeysModeAWSSM:
 		params.AwsSecretIDPublic = &keysConfig.PublicSecretId
 		params.AwsSecretIDPrivate = &keysConfig.PrivateSecretId
+
+	case config.KeysModeGCPSM:
+		// The keys can't be changed after creation, so an unreadable secret
+		// would leave an app that fails every signature for good.
+		probe := config.AppConfig{Id: appId.String(), Keys: keysConfig}
+		if keyStore.GetPublicExpoKey(probe) == "" {
+			return "", validation.Errorf("keysConfig.publicSecretName",
+				"secret %q could not be read: check the name and that the server can access it", keysConfig.PublicSecretName)
+		}
+		if keyStore.GetPrivateExpoKey(probe) == "" {
+			return "", validation.Errorf("keysConfig.privateSecretName",
+				"secret %q could not be read: check the name and that the server can access it", keysConfig.PrivateSecretName)
+		}
+		params.GcpSecretNamePublic = &keysConfig.PublicSecretName
+		params.GcpSecretNamePrivate = &keysConfig.PrivateSecretName
 
 	default:
 		return "", fmt.Errorf("invalid keys mode %q", keysConfig.Mode)
@@ -256,8 +272,8 @@ func (s *AppService) RetrieveAppCertificate(ctx context.Context, appId string) (
 // CertificateFor wraps the app's public key in a self-signed code-signing
 // certificate.
 func (s *AppService) CertificateFor(ctx context.Context, app config.AppConfig) (string, error) {
-	if app.Keys.Mode != config.KeysModeDatabase {
-		return "", fmt.Errorf("app with id %s does not use database keys mode", app.Id)
+	if app.Keys.Mode != config.KeysModeDatabase && app.Keys.Mode != config.KeysModeGCPSM {
+		return "", fmt.Errorf("app with id %s does not use database or gcp-secret-manager keys mode", app.Id)
 	}
 	publicKey := keyStore.GetPublicExpoKey(app)
 	privateKey := keyStore.GetPrivateExpoKey(app)
