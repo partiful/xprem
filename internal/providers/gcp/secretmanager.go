@@ -8,26 +8,22 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
 	secretmanager "google.golang.org/api/secretmanager/v1"
 )
 
 const (
 	secretCacheTTL      = 5 * time.Minute
+	secretFailureTTL    = 30 * time.Second
 	secretAccessTimeout = 10 * time.Second
 )
-
-type cachedSecret struct {
-	value     string
-	fetchedAt time.Time
-}
 
 var (
 	secretManagerService *secretmanager.Service
 	secretManagerErr     error
 	initSecretManager    sync.Once
 
-	secretCache   sync.Map
-	secretCacheMu sync.Mutex
+	secrets = &secretReader{read: readSecretVersion}
 )
 
 func getSecretManager() (*secretmanager.Service, error) {
@@ -53,39 +49,52 @@ func getSecretManager() (*secretmanager.Service, error) {
 // logs and returns "", which fails that app's signing the same way an
 // unsealable mode=database key does.
 func FetchSecret(versionName string) string {
-	if value, ok := cachedSecretValue(versionName); ok {
-		return value
-	}
-	// One flight per expired secret; concurrent callers wait and reuse it.
-	secretCacheMu.Lock()
-	defer secretCacheMu.Unlock()
-	if value, ok := cachedSecretValue(versionName); ok {
-		return value
-	}
-
-	service, err := getSecretManager()
-	if err != nil {
-		log.Printf("Failed to read secret %s: %v", versionName, err)
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), secretAccessTimeout)
-	defer cancel()
-	value, err := accessSecretVersion(ctx, service, versionName)
-	if err != nil {
-		log.Printf("Failed to read secret %s: %v", versionName, err)
-		return ""
-	}
-	secretCache.Store(versionName, cachedSecret{value: value, fetchedAt: time.Now()})
-	return value
+	return secrets.fetch(versionName)
 }
 
-func cachedSecretValue(versionName string) (string, bool) {
-	entry, ok := secretCache.Load(versionName)
-	if !ok {
-		return "", false
+// secretReader caches each secret version separately. A failed read is cached
+// too, for secretFailureTTL, so an outage costs one slow call per secret per
+// secretFailureTTL rather than one per signing request, and a slow secret
+// never holds up another.
+type secretReader struct {
+	read    func(ctx context.Context, versionName string) (string, error)
+	flights singleflight.Group
+	cache   sync.Map // version name -> cachedSecret
+}
+
+type cachedSecret struct {
+	value     string // "" after a failed read
+	expiresAt time.Time
+}
+
+func (r *secretReader) fetch(versionName string) string {
+	if entry, ok := r.cache.Load(versionName); ok && time.Now().Before(entry.(cachedSecret).expiresAt) {
+		return entry.(cachedSecret).value
 	}
-	cached := entry.(cachedSecret)
-	return cached.value, time.Since(cached.fetchedAt) < secretCacheTTL
+	// Concurrent callers for the same expired secret share one read.
+	value, _, _ := r.flights.Do(versionName, func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), secretAccessTimeout)
+		defer cancel()
+		entry := cachedSecret{expiresAt: time.Now().Add(secretCacheTTL)}
+		value, err := r.read(ctx, versionName)
+		if err != nil {
+			log.Printf("Failed to read secret %s: %v", versionName, err)
+			entry.expiresAt = time.Now().Add(secretFailureTTL)
+		} else {
+			entry.value = value
+		}
+		r.cache.Store(versionName, entry)
+		return entry.value, nil
+	})
+	return value.(string)
+}
+
+func readSecretVersion(ctx context.Context, versionName string) (string, error) {
+	service, err := getSecretManager()
+	if err != nil {
+		return "", err
+	}
+	return accessSecretVersion(ctx, service, versionName)
 }
 
 func accessSecretVersion(ctx context.Context, service *secretmanager.Service, versionName string) (string, error) {

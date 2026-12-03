@@ -60,15 +60,15 @@ func (s *AppService) createApp(ctx context.Context, appId uuid.UUID, displayName
 		return "", err
 	}
 	// Apps are only ever created through the control plane, the bucket repository
-	// rejects InsertApp, so creation always happens at runtime, through the
-	// dashboard or the API, which offer only the database and secret manager
-	// modes. Neither
-	// legacy mode can carry usable key material for a new app: local key paths
-	// would have to already exist on every replica and cannot be provisioned
-	// from the UI, and the apps table has no column for an inline b64 key, so an
-	// environment-mode app would persist nothing and fail at its first manifest
-	// signature, unrepairably, since UpdateApp only renames. Reject both up
-	// front rather than let them fall through to a 201 and a broken app.
+	// rejects InsertApp, so creation always happens at runtime, from the
+	// dashboard (database, aws-secrets-manager) or the API (which also takes
+	// gcp-secret-manager). Neither legacy mode can carry usable key material
+	// for a new app: local key paths would have to already exist on every
+	// replica and cannot be provisioned from the UI, and the apps table has no
+	// column for an inline b64 key, so an environment-mode app would persist
+	// nothing and fail at its first manifest signature, unrepairably, since
+	// UpdateApp only renames. Reject both up front rather than let them fall
+	// through to a 201 and a broken app.
 	//
 	// This deliberately lives here and not in config.ValidateKeys: the infra->DB
 	// migration loads the legacy flat-env app (which may legitimately use local

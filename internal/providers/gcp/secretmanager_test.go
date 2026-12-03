@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,6 +51,54 @@ func TestAccessSecretVersionFailsWithoutPayload(t *testing.T) {
 
 	_, err := accessSecretVersion(context.Background(), service, testVersionName)
 	assert.ErrorContains(t, err, "has no payload")
+}
+
+func TestSecretReaderCachesValues(t *testing.T) {
+	var reads atomic.Int32
+	reader := &secretReader{read: func(context.Context, string) (string, error) {
+		reads.Add(1)
+		return "pem", nil
+	}}
+
+	assert.Equal(t, "pem", reader.fetch(testVersionName))
+	assert.Equal(t, "pem", reader.fetch(testVersionName))
+	assert.Equal(t, int32(1), reads.Load())
+}
+
+func TestSecretReaderCachesFailures(t *testing.T) {
+	var reads atomic.Int32
+	reader := &secretReader{read: func(context.Context, string) (string, error) {
+		reads.Add(1)
+		return "", errors.New("permission denied")
+	}}
+
+	assert.Equal(t, "", reader.fetch(testVersionName))
+	assert.Equal(t, "", reader.fetch(testVersionName))
+	assert.Equal(t, int32(1), reads.Load())
+}
+
+func TestSecretReaderSlowSecretDoesNotBlockAnother(t *testing.T) {
+	const slowVersionName = "projects/p/secrets/slow/versions/1"
+	started, release := make(chan struct{}), make(chan struct{})
+	reader := &secretReader{read: func(_ context.Context, versionName string) (string, error) {
+		if versionName == slowVersionName {
+			close(started)
+			<-release
+		}
+		return versionName, nil
+	}}
+	defer close(release)
+
+	go reader.fetch(slowVersionName)
+	<-started
+	done := make(chan string)
+	go func() { done <- reader.fetch(testVersionName) }()
+	select {
+	case value := <-done:
+		assert.Equal(t, testVersionName, value)
+	case <-time.After(time.Second):
+		t.Fatal("fetch waited on another secret's read")
+	}
 }
 
 func TestAccessSecretVersionReturnsAPIErrors(t *testing.T) {

@@ -282,6 +282,10 @@ func TestValidateKeys_GCPSMMode(t *testing.T) {
 			KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public, PrivateSecretVersionName: "xprem-private"},
 			"keysConfig.privateSecretVersionName",
 		},
+		"characters outside a resource name": {
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: "projects/p/secrets/../versions/1?alt=json", PrivateSecretVersionName: private},
+			"keysConfig.publicSecretVersionName",
+		},
 		"database with gcp-sm field": {
 			KeysConfig{Mode: KeysModeDatabase, PrivateSecretVersionName: private},
 			"must not set",

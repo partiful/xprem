@@ -43,9 +43,10 @@ const (
 	KeysModeGCPSM       KeysMode = "gcp-secret-manager"
 )
 
-// gcpSecretVersionName matches a full Secret Manager version resource name.
-// The version may be a number or an alias such as "latest".
-var gcpSecretVersionName = regexp.MustCompile(`^projects/[^/]+/secrets/[^/]+/versions/[^/]+$`)
+// gcpSecretVersionName matches a full Secret Manager version resource name,
+// with a version number or "latest". The client puts it in the request path
+// unescaped, so only the characters Google allows in each segment pass.
+var gcpSecretVersionName = regexp.MustCompile(`^projects/[a-z0-9-]+/secrets/[A-Za-z0-9_-]+/versions/([0-9]+|latest)$`)
 
 // KeysConfig is a tagged union: exactly one set of fields must be populated,
 // matched by Mode. Validated at LoadConfig time, downstream code assumes a
@@ -267,6 +268,8 @@ func ValidateKeys(k *KeysConfig, prefix string) error {
 	// No config.IsDBMode() check here since to avoid circular depdency
 	isDBMode := os.Getenv("DB_URL") != ""
 	allowedModes := []string{string(KeysModeLocal), string(KeysModeAWSSM), string(KeysModeEnvironment)}
+	// gcp-secret-manager is DB mode only, like database: an app gets it when
+	// created through the API, and stateless mode has no env vars for it.
 	if isDBMode {
 		allowedModes = append(allowedModes, string(KeysModeDatabase), string(KeysModeGCPSM))
 	}
