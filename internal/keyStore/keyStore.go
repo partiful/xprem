@@ -87,9 +87,9 @@ func readExpoKey(app config.AppConfig, public bool) string {
 		return decodeB64(k.PrivateB64)
 	case config.KeysModeGCPSM:
 		if public {
-			return gcp.FetchSecret(k.PublicSecretName)
+			return gcp.FetchSecret(k.PublicSecretVersionName)
 		}
-		return gcp.FetchSecret(k.PrivateSecretName)
+		return gcp.FetchSecret(k.PrivateSecretVersionName)
 	case config.KeysModeDatabase:
 		aad := AppKeyAAD(app.Id, public)
 		if public {

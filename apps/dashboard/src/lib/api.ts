@@ -50,8 +50,8 @@ export type KeysConfig = {
   privatePath?: string;
   publicSecretId?: string;
   privateSecretId?: string;
-  publicSecretName?: string;
-  privateSecretName?: string;
+  publicSecretVersionName?: string;
+  privateSecretVersionName?: string;
   publicB64?: string;
   privateB64?: string;
   sealedPublicKey?: string;

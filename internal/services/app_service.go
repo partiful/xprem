@@ -129,15 +129,15 @@ func (s *AppService) createApp(ctx context.Context, appId uuid.UUID, displayName
 		// would leave an app that fails every signature for good.
 		probe := config.AppConfig{Id: appId.String(), Keys: keysConfig}
 		if keyStore.GetPublicExpoKey(probe) == "" {
-			return "", validation.Errorf("keysConfig.publicSecretName",
-				"secret %q could not be read: check the name and that the server can access it", keysConfig.PublicSecretName)
+			return "", validation.Errorf("keysConfig.publicSecretVersionName",
+				"secret %q could not be read: check the name and that the server can access it", keysConfig.PublicSecretVersionName)
 		}
 		if keyStore.GetPrivateExpoKey(probe) == "" {
-			return "", validation.Errorf("keysConfig.privateSecretName",
-				"secret %q could not be read: check the name and that the server can access it", keysConfig.PrivateSecretName)
+			return "", validation.Errorf("keysConfig.privateSecretVersionName",
+				"secret %q could not be read: check the name and that the server can access it", keysConfig.PrivateSecretVersionName)
 		}
-		params.GcpSecretNamePublic = &keysConfig.PublicSecretName
-		params.GcpSecretNamePrivate = &keysConfig.PrivateSecretName
+		params.GcpSecretVersionNamePublic = &keysConfig.PublicSecretVersionName
+		params.GcpSecretVersionNamePrivate = &keysConfig.PrivateSecretVersionName
 
 	default:
 		return "", fmt.Errorf("invalid keys mode %q", keysConfig.Mode)

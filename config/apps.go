@@ -71,8 +71,8 @@ type KeysConfig struct {
 
 	// mode=gcp-secret-manager: version resource names,
 	// projects/{project}/secrets/{secret}/versions/{version}
-	PublicSecretName  string `json:"publicSecretName,omitempty"`
-	PrivateSecretName string `json:"privateSecretName,omitempty"`
+	PublicSecretVersionName  string `json:"publicSecretVersionName,omitempty"`
+	PrivateSecretVersionName string `json:"privateSecretVersionName,omitempty"`
 }
 
 // AppConfig is the resolved configuration for one app. In stateless mode it
@@ -278,7 +278,7 @@ func ValidateKeys(k *KeysConfig, prefix string) error {
 	hasLocal := k.PublicPath != "" || k.PrivatePath != ""
 	hasAWSSM := k.PublicSecretId != "" || k.PrivateSecretId != ""
 	hasEnv := k.PublicB64 != "" || k.PrivateB64 != ""
-	hasGCPSM := k.PublicSecretName != "" || k.PrivateSecretName != ""
+	hasGCPSM := k.PublicSecretVersionName != "" || k.PrivateSecretVersionName != ""
 
 	switch k.Mode {
 	case KeysModeLocal:
@@ -319,16 +319,16 @@ func ValidateKeys(k *KeysConfig, prefix string) error {
 		if !isDBMode {
 			return fmt.Errorf("%s: mode=gcp-secret-manager is not allowed when DB_URL is not set", prefix)
 		}
-		if k.PublicSecretName == "" || k.PrivateSecretName == "" {
-			return fmt.Errorf("%s: mode=gcp-secret-manager requires publicSecretName and privateSecretName", prefix)
+		if k.PublicSecretVersionName == "" || k.PrivateSecretVersionName == "" {
+			return fmt.Errorf("%s: mode=gcp-secret-manager requires publicSecretVersionName and privateSecretVersionName", prefix)
 		}
 		if hasLocal || hasAWSSM || hasEnv {
 			return fmt.Errorf("%s: mode=gcp-secret-manager must not set local, aws-sm or b64 fields", prefix)
 		}
-		if err := validateGCPSecretVersionName(k.PublicSecretName, prefix+".publicSecretName"); err != nil {
+		if err := validateGCPSecretVersionName(k.PublicSecretVersionName, prefix+".publicSecretVersionName"); err != nil {
 			return err
 		}
-		if err := validateGCPSecretVersionName(k.PrivateSecretName, prefix+".privateSecretName"); err != nil {
+		if err := validateGCPSecretVersionName(k.PrivateSecretVersionName, prefix+".privateSecretVersionName"); err != nil {
 			return err
 		}
 	default:

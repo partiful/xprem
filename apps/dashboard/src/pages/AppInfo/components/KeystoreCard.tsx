@@ -58,11 +58,11 @@ export const KeystoreCard = ({ isLoading, appData }: KeystoreCardProps) => {
               <div className="space-y-3 border-t pt-4">
                 <KeyPathRow
                   label="Public key secret version"
-                  value={appData.keys.publicSecretName}
+                  value={appData.keys.publicSecretVersionName}
                 />
                 <KeyPathRow
                   label="Private key secret version"
-                  value={appData.keys.privateSecretName}
+                  value={appData.keys.privateSecretVersionName}
                 />
               </div>
             )}

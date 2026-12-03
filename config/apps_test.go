@@ -252,12 +252,12 @@ func TestValidateKeys_GCPSMMode(t *testing.T) {
 
 	t.Run("accepts version resource names in DB mode", func(t *testing.T) {
 		t.Setenv("DB_URL", "postgres://fake")
-		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private}
+		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public, PrivateSecretVersionName: private}
 		require.NoError(t, ValidateKeys(&k, "keysConfig"))
 	})
 	t.Run("rejects without DB_URL", func(t *testing.T) {
 		t.Setenv("DB_URL", "")
-		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private}
+		k := KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public, PrivateSecretVersionName: private}
 		err := ValidateKeys(&k, "keysConfig")
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "not allowed when DB_URL is not set")
@@ -268,26 +268,26 @@ func TestValidateKeys_GCPSMMode(t *testing.T) {
 		keys    KeysConfig
 		message string
 	}{
-		"missing public":  {KeysConfig{Mode: KeysModeGCPSM, PrivateSecretName: private}, "requires"},
-		"missing private": {KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public}, "requires"},
+		"missing public":  {KeysConfig{Mode: KeysModeGCPSM, PrivateSecretVersionName: private}, "requires"},
+		"missing private": {KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public}, "requires"},
 		"with aws-sm field": {
-			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: private, PublicSecretId: "leaked"},
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public, PrivateSecretVersionName: private, PublicSecretId: "leaked"},
 			"must not set",
 		},
 		"bare secret name": {
-			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: "projects/p/secrets/xprem-public", PrivateSecretName: private},
-			"keysConfig.publicSecretName",
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: "projects/p/secrets/xprem-public", PrivateSecretVersionName: private},
+			"keysConfig.publicSecretVersionName",
 		},
 		"secret id instead of resource name": {
-			KeysConfig{Mode: KeysModeGCPSM, PublicSecretName: public, PrivateSecretName: "xprem-private"},
-			"keysConfig.privateSecretName",
+			KeysConfig{Mode: KeysModeGCPSM, PublicSecretVersionName: public, PrivateSecretVersionName: "xprem-private"},
+			"keysConfig.privateSecretVersionName",
 		},
 		"database with gcp-sm field": {
-			KeysConfig{Mode: KeysModeDatabase, PrivateSecretName: private},
+			KeysConfig{Mode: KeysModeDatabase, PrivateSecretVersionName: private},
 			"must not set",
 		},
 		"aws-sm with gcp-sm field": {
-			KeysConfig{Mode: KeysModeAWSSM, PublicSecretId: "/p", PrivateSecretId: "/q", PublicSecretName: public},
+			KeysConfig{Mode: KeysModeAWSSM, PublicSecretId: "/p", PrivateSecretId: "/q", PublicSecretVersionName: public},
 			"must not set",
 		},
 	}
