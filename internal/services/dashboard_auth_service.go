@@ -338,8 +338,9 @@ func (a *DashboardAuthService) LoginWithEmailPassword(ctx context.Context, email
 }
 
 // LoginWithCloudflareAccess signs in the account behind an email Cloudflare
-// Access already verified, creating it as a non-admin on first visit. An
-// existing account keeps its role, and a disabled one stays refused.
+// Access already verified, creating it as an admin on first visit: the Access
+// policy is what decides who gets in. An existing account keeps its role, and
+// a disabled one stays refused.
 func (a *DashboardAuthService) LoginWithCloudflareAccess(ctx context.Context, email string) (*DashboardSession, error) {
 	if a.userRepo == nil {
 		return nil, errors.New("sign-in through Cloudflare Access needs database-backed accounts")
@@ -361,13 +362,13 @@ func (a *DashboardAuthService) LoginWithCloudflareAccess(ctx context.Context, em
 	return a.startSession(ctx, *principal)
 }
 
-// provisionCloudflareAccessUser creates a passwordless, non-admin account. A
+// provisionCloudflareAccessUser creates a passwordless admin account. A
 // concurrent first sign-in that wins the insert is read back instead.
 func (a *DashboardAuthService) provisionCloudflareAccessUser(ctx context.Context, email string) (repository.User, error) {
 	user, err := a.userRepo.InsertUser(ctx, repository.InsertUserParameters{
 		ID:      uuid.New().String(),
 		Email:   email,
-		IsAdmin: false,
+		IsAdmin: true,
 		Enabled: true,
 	})
 	if existsErr := (*repository.ErrResourceAlreadyExists)(nil); errors.As(err, &existsErr) {
@@ -387,7 +388,7 @@ func (a *DashboardAuthService) provisionCloudflareAccessUser(ctx context.Context
 			TargetID:      user.Id,
 			TargetDisplay: user.Email,
 			Outcome:       auditlog.OutcomeSuccess,
-			Metadata:      map[string]any{"is_admin": false, "method": "cloudflare_access"},
+			Metadata:      map[string]any{"is_admin": true, "method": "cloudflare_access"},
 		})
 	}
 	return user, nil

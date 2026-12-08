@@ -68,7 +68,7 @@ xprem is one Go process, deployed as a single instance or as many replicas as yo
 
 ### Dashboard sign-in through Cloudflare Access
 
-When the dashboard sits behind a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) application, xprem can sign in whoever Access let through. The login page then shows a "Continue with Google (Cloudflare Access)" button, which calls `GET /auth/cloudflare-access`. The server verifies the Access JWT (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie) against the team's signing keys, and issues a normal dashboard session for the token's email. An email with no account gets one on first visit, as a passwordless non-admin. An existing account keeps its role, and a disabled one stays refused. Password sign-in keeps working. Requires the database (DB mode).
+When the dashboard sits behind a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) application, xprem can sign in whoever Access let through. The login page then signs in automatically through `GET /auth/cloudflare-access` (with a "Continue with Google (Cloudflare Access)" button to retry). The server verifies the Access JWT (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie) against the team's signing keys, and issues a normal dashboard session for the token's email. An email with no account gets one on first visit, as a passwordless admin: the Access policy decides who gets in, so scope it accordingly. An existing account keeps its role, and a disabled one stays refused. Password sign-in keeps working. Requires the database (DB mode).
 
 | Variable | Meaning |
 |---|---|

@@ -95,14 +95,14 @@ func (f *accessFixture) requireSessionFor(t *testing.T, recorder *httptest.Respo
 	assert.NotEmpty(t, session.RefreshToken)
 }
 
-func TestCloudflareAccessCreatesANonAdminOnFirstSignIn(t *testing.T) {
+func TestCloudflareAccessCreatesAnAdminOnFirstSignIn(t *testing.T) {
 	fixture := newAccessFixture(t)
 
 	recorder := fixture.signIn(t, "New.Hire@partiful.com")
 
 	user, ok := fixture.repo.users["new.hire@partiful.com"]
 	require.True(t, ok)
-	assert.False(t, user.IsAdmin)
+	assert.True(t, user.IsAdmin)
 	assert.True(t, user.Enabled)
 	assert.Empty(t, user.PasswordHash)
 	fixture.requireSessionFor(t, recorder, user)
