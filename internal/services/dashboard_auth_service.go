@@ -333,8 +333,64 @@ func (a *DashboardAuthService) LoginWithEmailPassword(ctx context.Context, email
 		a.recordLoginFailure(ctx, email, err)
 		return nil, err
 	}
-	a.recordLoginSuccess(ctx, principal)
+	a.recordLoginSuccess(ctx, principal, nil)
 	return a.startSession(ctx, *principal)
+}
+
+// LoginWithCloudflareAccess signs in the account behind an email Cloudflare
+// Access already verified, creating it as a non-admin on first visit. An
+// existing account keeps its role, and a disabled one stays refused.
+func (a *DashboardAuthService) LoginWithCloudflareAccess(ctx context.Context, email string) (*DashboardSession, error) {
+	if a.userRepo == nil {
+		return nil, errors.New("sign-in through Cloudflare Access needs database-backed accounts")
+	}
+	email = repository.NormalizeEmail(email)
+	user, err := a.userRepo.GetUserByEmail(ctx, email)
+	if notFoundErr := (*repository.ErrResourceNotFound)(nil); errors.As(err, &notFoundErr) {
+		user, err = a.provisionCloudflareAccessUser(ctx, email)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrAuthUnavailable, err)
+	}
+	principal, err := a.principalForUser(ctx, user)
+	if err != nil {
+		a.recordLoginFailure(ctx, email, err)
+		return nil, err
+	}
+	a.recordLoginSuccess(ctx, principal, map[string]any{"method": "cloudflare_access"})
+	return a.startSession(ctx, *principal)
+}
+
+// provisionCloudflareAccessUser creates a passwordless, non-admin account. A
+// concurrent first sign-in that wins the insert is read back instead.
+func (a *DashboardAuthService) provisionCloudflareAccessUser(ctx context.Context, email string) (repository.User, error) {
+	user, err := a.userRepo.InsertUser(ctx, repository.InsertUserParameters{
+		ID:      uuid.New().String(),
+		Email:   email,
+		IsAdmin: false,
+		Enabled: true,
+	})
+	if existsErr := (*repository.ErrResourceAlreadyExists)(nil); errors.As(err, &existsErr) {
+		return a.userRepo.GetUserByEmail(ctx, email)
+	}
+	if err != nil {
+		return repository.User{}, err
+	}
+	log.Printf("[AUTH] created user %s on first Cloudflare Access sign-in", user.Id)
+	if a.onAuditEvent != nil {
+		a.onAuditEvent(ctx, auditlog.Event{
+			ActorType:     auditlog.ActorUser,
+			ActorID:       user.Id,
+			ActorDisplay:  user.Email,
+			Action:        auditlog.ActionUserCreated,
+			TargetType:    "user",
+			TargetID:      user.Id,
+			TargetDisplay: user.Email,
+			Outcome:       auditlog.OutcomeSuccess,
+			Metadata:      map[string]any{"is_admin": false, "method": "cloudflare_access"},
+		})
+	}
+	return user, nil
 }
 
 // SetOnAuditEvent plugs the audit emission seam. Nil-safe: without it,
@@ -343,7 +399,7 @@ func (a *DashboardAuthService) SetOnAuditEvent(record auditlog.RecordFunc) {
 	a.onAuditEvent = record
 }
 
-func (a *DashboardAuthService) recordLoginSuccess(ctx context.Context, principal *DashboardPrincipal) {
+func (a *DashboardAuthService) recordLoginSuccess(ctx context.Context, principal *DashboardPrincipal, metadata map[string]any) {
 	if a.onAuditEvent == nil {
 		return
 	}
@@ -356,6 +412,7 @@ func (a *DashboardAuthService) recordLoginSuccess(ctx context.Context, principal
 		TargetID:      principal.UserId,
 		TargetDisplay: principal.Email,
 		Outcome:       auditlog.OutcomeSuccess,
+		Metadata:      metadata,
 	})
 }
 

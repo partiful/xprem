@@ -1250,6 +1250,22 @@ export class ApiClient {
     });
   }
 
+  // Pre-auth: whether the server trusts Cloudflare Access for sign-in.
+  public async getCloudflareAccessConfig() {
+    return this.request<{ enabled: boolean }>(`/auth/cloudflare-access/config`, {
+      method: 'GET',
+    });
+  }
+
+  // Signs in whoever Cloudflare Access already authenticated: the server reads
+  // the Access JWT from the header Access adds or from its CF_Authorization
+  // cookie, which a same-origin request carries.
+  public async loginWithCloudflareAccess() {
+    return this.request<{ token: string; refreshToken: string }>(`/auth/cloudflare-access`, {
+      method: 'GET',
+    });
+  }
+
   // The OAuth consent screen echoes back the authorization request it was
   // opened with, plus the user's decision; the server re-validates everything
   // and answers with the redirect delivering the code (or the denial).

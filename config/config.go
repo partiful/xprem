@@ -232,6 +232,39 @@ func LoadConfig() {
 	}
 }
 
+// CloudflareAccessConfig is the dashboard sign-in trusted from Cloudflare
+// Access: TeamDomain is the token issuer (https://<team>.cloudflareaccess.com),
+// Audiences the Access application AUD tags a token may carry, and
+// AllowedEmailDomains, when non-empty, the only email domains let in.
+type CloudflareAccessConfig struct {
+	TeamDomain          string
+	Audiences           []string
+	AllowedEmailDomains []string
+}
+
+// CloudflareAccess reports the Cloudflare Access sign-in and whether it is on:
+// CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD both set, in DB mode, since it
+// signs into database accounts.
+func CloudflareAccess() (CloudflareAccessConfig, bool) {
+	cfg := CloudflareAccessConfig{
+		TeamDomain:          strings.TrimRight(strings.TrimSpace(GetEnv("CF_ACCESS_TEAM_DOMAIN")), "/"),
+		Audiences:           splitList(GetEnv("CF_ACCESS_AUD")),
+		AllowedEmailDomains: splitList(strings.ToLower(strings.ReplaceAll(GetEnv("CF_ACCESS_ALLOWED_EMAIL_DOMAINS"), "@", ""))),
+	}
+	return cfg, cfg.TeamDomain != "" && len(cfg.Audiences) > 0 && IsDBMode()
+}
+
+// splitList parses a comma-separated env value, dropping blank entries.
+func splitList(value string) []string {
+	var items []string
+	for _, item := range strings.Split(value, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
 // IsSourcemapUploadEnabled reports whether publishes store the bundle's source
 // map alongside the update (UPLOAD_SOURCEMAPS=true, off by default).
 func IsSourcemapUploadEnabled() bool {

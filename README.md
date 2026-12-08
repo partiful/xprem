@@ -66,6 +66,18 @@ Most providers are already supported. If yours is missing, feel free to open an 
 
 xprem is one Go process, deployed as a single instance or as many replicas as you need. The project ships a Docker image and a Helm chart to keep the deployment simple, plus `npx eoas server:init`, a utility that sets up the environment for your configuration.
 
+### Dashboard sign-in through Cloudflare Access
+
+When the dashboard sits behind a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) application, xprem can sign in whoever Access let through. The login page then shows a "Continue with Google (Cloudflare Access)" button, which calls `GET /auth/cloudflare-access`. The server verifies the Access JWT (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie) against the team's signing keys, and issues a normal dashboard session for the token's email. An email with no account gets one on first visit, as a passwordless non-admin. An existing account keeps its role, and a disabled one stays refused. Password sign-in keeps working. Requires the database (DB mode).
+
+| Variable | Meaning |
+|---|---|
+| `CF_ACCESS_TEAM_DOMAIN` | The Access team domain, e.g. `https://yourteam.cloudflareaccess.com`. Must equal the token's `iss`. |
+| `CF_ACCESS_AUD` | The Access application's AUD tag; a comma-separated list accepts any of several applications. |
+| `CF_ACCESS_ALLOWED_EMAIL_DOMAINS` | Optional comma-separated list (e.g. `example.com`); tokens for other email domains are refused. |
+
+The feature is off unless both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` are set. A request without a valid Access token is refused, and no other authentication path changes.
+
 ## Benchmark
 
 We want to ship an update server that is fast and cheap to run. We benchmarked it against the traffic of a fleet of one million monthly active users, on a single vCPU and a small database, with telemetry enabled:

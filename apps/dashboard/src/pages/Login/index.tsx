@@ -120,6 +120,33 @@ export const Login = () => {
     [form, navigate]
   );
 
+  // Cloudflare Access sign-in: offered only when the server trusts Access.
+  const [cfAccessEnabled, setCfAccessEnabled] = useState(false);
+  const [cfAccessPending, setCfAccessPending] = useState(false);
+  useEffect(() => {
+    api
+      .getCloudflareAccessConfig()
+      .then(config => setCfAccessEnabled(config.enabled))
+      .catch(() => setCfAccessEnabled(false));
+  }, []);
+
+  const signInWithCloudflareAccess = useCallback(async () => {
+    setCfAccessPending(true);
+    try {
+      const response = await api.loginWithCloudflareAccess();
+      setTokens(response.token, response.refreshToken);
+      navigate(peekReturnTo() ?? '/');
+    } catch (error) {
+      setSignInNotice(
+        error instanceof ApiProblemError && error.status === 403
+          ? error.detail
+          : 'Cloudflare Access sign-in failed. Reload the page to sign in through Access again.'
+      );
+    } finally {
+      setCfAccessPending(false);
+    }
+  }, [navigate]);
+
   // Declarative redirect rather than an effect: after the SSO callback the
   // tokens land during the mount effects, where App's own "not logged in"
   // bounce (closured on a stale value) would win the navigation race. It also
@@ -196,6 +223,17 @@ export const Login = () => {
               </Button>
             </form>
           </Form>
+
+          {cfAccessEnabled && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-5 w-full"
+              disabled={cfAccessPending}
+              onClick={signInWithCloudflareAccess}>
+              {cfAccessPending ? 'Signing in…' : 'Continue with Google (Cloudflare Access)'}
+            </Button>
+          )}
 
           <SsoLoginButton />
         </div>
