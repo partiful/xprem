@@ -39,7 +39,10 @@ type UserResponse struct {
 	IsAdmin bool   `json:"isAdmin"`
 	// Enabled is false for an account an admin revoked, or one awaiting
 	// approval under SSO manual validation.
-	Enabled         bool   `json:"enabled"`
+	Enabled bool `json:"enabled"`
+	// HasPassword is false for an account created on a Cloudflare Access
+	// sign-in, which has no password to change.
+	HasPassword     bool   `json:"hasPassword"`
 	CreatedAt       string `json:"createdAt,omitempty"`
 	LastConnectedAt string `json:"lastConnectedAt,omitempty"`
 }
@@ -58,6 +61,7 @@ func userResponseFrom(user repository.User) UserResponse {
 		Email:           user.Email,
 		IsAdmin:         user.IsAdmin,
 		Enabled:         user.Enabled,
+		HasPassword:     user.PasswordHash != "",
 		CreatedAt:       createdAt,
 		LastConnectedAt: lastConnectedAt,
 	}

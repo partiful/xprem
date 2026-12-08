@@ -71,7 +71,11 @@ export const Account = () => {
           </CardContent>
         </Card>
 
-        {CONTROL_PLANE_ENABLED ? (
+        {CONTROL_PLANE_ENABLED && user?.hasPassword === false ? (
+          <div className="rounded-xl border border-dashed bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+            This account signs in through Cloudflare Access and has no password.
+          </div>
+        ) : CONTROL_PLANE_ENABLED ? (
           <Card>
             <CardContent className="p-5">
               <p className="text-sm font-medium">Change password</p>

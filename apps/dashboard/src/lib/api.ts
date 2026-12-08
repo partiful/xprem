@@ -934,6 +934,9 @@ export type UserRecord = {
   // False for an account an admin revoked, or one awaiting approval under SSO
   // manual validation. Disabled accounts cannot sign in.
   enabled: boolean;
+  // False for an account created on a Cloudflare Access sign-in: it has no
+  // password to change.
+  hasPassword: boolean;
   createdAt?: string;
   lastConnectedAt?: string;
 };
