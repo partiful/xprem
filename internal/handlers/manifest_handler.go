@@ -11,6 +11,7 @@ import (
 	"xprem/internal/services"
 	"xprem/internal/types"
 
+	"github.com/dunglas/httpsfv"
 	"github.com/google/uuid"
 )
 
@@ -124,15 +125,41 @@ func (h *ExpoProtocolHandler) reportRejectedCrash(r *http.Request, appId string,
 // the logs; its two siblings are both bounded before use.
 const maxRequestedBranchLen = 128
 
-// requestedBranch reads the surf header, dropping a value too long to name a
-// branch. Dropped rather than rejected: an over-long header makes the request a
+// requestedBranch reads the branch a device surfs to: the xprem-branch header,
+// or, when that is empty, the xprem-branch extra param (expo-updates'
+// Updates.setExtraParamAsync, sent as the Expo-Extra-Params dictionary). The
+// extra param lets an app pick the branch at runtime without overriding its
+// request headers: expo-updates only launches updates fetched with its current
+// headers, so an override strands the embedded update and a roll back to it
+// never applies. A value too long to name a branch, or an unparseable or
+// non-string param, is dropped rather than rejected: it makes the request a
 // plain poll, where refusing it would take an update away from a device whose
-// only fault is a header nobody asked it to send.
+// only fault is a value nobody asked it to send.
 func requestedBranch(r *http.Request) string {
 	branchName := r.Header.Get("xprem-branch")
+	if branchName == "" {
+		branchName = extraParamBranch(r)
+	}
 	if len(branchName) > maxRequestedBranchLen {
 		return ""
 	}
+	return branchName
+}
+
+func extraParamBranch(r *http.Request) string {
+	params, err := httpsfv.UnmarshalDictionary(r.Header.Values("expo-extra-params"))
+	if err != nil {
+		return ""
+	}
+	member, ok := params.Get("xprem-branch")
+	if !ok {
+		return ""
+	}
+	item, ok := member.(httpsfv.Item)
+	if !ok {
+		return ""
+	}
+	branchName, _ := item.Value.(string)
 	return branchName
 }
 
