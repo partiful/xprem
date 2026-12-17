@@ -120,6 +120,42 @@ export const Login = () => {
     [form, navigate]
   );
 
+  // Cloudflare Access sign-in: when the server trusts Access, try it once on
+  // load; the button retries after a failure.
+  const [cfAccessEnabled, setCfAccessEnabled] = useState(false);
+  const [cfAccessPending, setCfAccessPending] = useState(false);
+
+  const signInWithCloudflareAccess = useCallback(async () => {
+    setCfAccessPending(true);
+    try {
+      const response = await api.loginWithCloudflareAccess();
+      setTokens(response.token, response.refreshToken);
+      navigate(peekReturnTo() ?? '/');
+    } catch (error) {
+      setSignInNotice(
+        error instanceof ApiProblemError && error.status === 403
+          ? error.detail
+          : 'Cloudflare Access sign-in failed. Reload the page to sign in through Access again.'
+      );
+    } finally {
+      setCfAccessPending(false);
+    }
+  }, [navigate]);
+
+  useEffect(() => {
+    api
+      .getCloudflareAccessConfig()
+      .then(config => {
+        setCfAccessEnabled(config.enabled);
+        if (config.enabled && !isAuthenticated()) {
+          void signInWithCloudflareAccess();
+        }
+      })
+      .catch(() => setCfAccessEnabled(false));
+    // Runs once per page load (navigate is stable): a failed attempt leaves the
+    // button, not a retry loop.
+  }, [signInWithCloudflareAccess]);
+
   // Declarative redirect rather than an effect: after the SSO callback the
   // tokens land during the mount effects, where App's own "not logged in"
   // bounce (closured on a stale value) would win the navigation race. It also
@@ -196,6 +232,17 @@ export const Login = () => {
               </Button>
             </form>
           </Form>
+
+          {cfAccessEnabled && (
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-5 w-full"
+              disabled={cfAccessPending}
+              onClick={signInWithCloudflareAccess}>
+              {cfAccessPending ? 'Signing in…' : 'Continue with Google (Cloudflare Access)'}
+            </Button>
+          )}
 
           <SsoLoginButton />
         </div>

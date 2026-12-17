@@ -169,4 +169,26 @@ func TestRequestedBranchIsBounded(t *testing.T) {
 
 	r.Header.Set("xprem-branch", strings.Repeat("b", maxRequestedBranchLen+1))
 	assert.Empty(t, requestedBranch(r), "one byte over must read as no surf, not as a branch")
+
+	r.Header.Set("xprem-branch", "")
+	r.Header.Set("expo-extra-params", `xprem-branch="`+strings.Repeat("b", maxRequestedBranchLen+1)+`"`)
+	assert.Empty(t, requestedBranch(r), "the extra param is bounded the same way")
+}
+
+// expo-updates sends Updates.setExtraParamAsync values as a structured-field
+// dictionary of strings, alongside the build's own (empty) xprem-branch header.
+func TestRequestedBranchFallsBackToTheExtraParam(t *testing.T) {
+	r := httptest.NewRequest(http.MethodGet, "/manifest", nil)
+	r.Header.Set("xprem-branch", "")
+	r.Header.Set("expo-extra-params", `other="x", xprem-branch="production-employees"`)
+	assert.Equal(t, "production-employees", requestedBranch(r))
+
+	r.Header.Set("xprem-branch", "header-branch")
+	assert.Equal(t, "header-branch", requestedBranch(r), "a set header wins over the extra param")
+
+	r.Header.Del("xprem-branch")
+	for _, extraParams := range []string{`xprem-branch=1`, `xprem-branch=("a" "b")`, `xprem-branch="unterminated`, `other="x"`} {
+		r.Header.Set("expo-extra-params", extraParams)
+		assert.Empty(t, requestedBranch(r), "%s must read as no surf", extraParams)
+	}
 }

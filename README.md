@@ -60,11 +60,23 @@ Most providers are already supported. If yours is missing, feel free to open an 
 | **Storage** | <img src=".github/img/logos/aws-s3.svg" height="16" alt="" /> AWS S3 &nbsp;·&nbsp; <img src=".github/img/logos/google-cloud.svg" height="14" alt="" /> Google Cloud Storage &nbsp;·&nbsp; <img src=".github/img/logos/azure.svg" height="14" alt="" /> Azure Blob Storage &nbsp;·&nbsp; <img src=".github/img/logos/cloudflare.svg" height="14" alt="" /> Cloudflare R2 &nbsp;·&nbsp; <img src=".github/img/logos/minio.svg" height="14" alt="" /> MinIO &nbsp;·&nbsp; <img src=".github/img/logos/digital-ocean.svg" height="14" alt="" /> DigitalOcean Spaces &nbsp;·&nbsp; <img src=".github/img/logos/supabase.svg" height="14" alt="" /> Supabase Storage &nbsp;·&nbsp; any S3-compatible storage &nbsp;·&nbsp; local file system |
 | **Delivery** | <img src=".github/img/logos/aws-cloudfront.svg" height="16" alt="" /> CloudFront &nbsp;·&nbsp; custom CDN domain &nbsp;·&nbsp; <img src=".github/img/logos/aws-s3.svg" height="16" alt="" /> S3 presigned URLs &nbsp;·&nbsp; <img src=".github/img/logos/google-cloud.svg" height="14" alt="" /> GCS signed URLs &nbsp;·&nbsp; <img src=".github/img/logos/azure.svg" height="14" alt="" /> Azure SAS URLs &nbsp;·&nbsp; direct serving |
 | **Cache** | <img src=".github/img/logos/redis.svg" height="14" alt="" /> Redis &nbsp;·&nbsp; in-memory |
-| **Key store** | <img src=".github/img/logos/aws-secrets-manager.svg" height="16" alt="" /> AWS Secrets Manager &nbsp;·&nbsp; environment variables &nbsp;·&nbsp; local key files &nbsp;·&nbsp; sealed in the database |
+| **Key store** | <img src=".github/img/logos/aws-secrets-manager.svg" height="16" alt="" /> AWS Secrets Manager &nbsp;·&nbsp; <img src=".github/img/logos/google-cloud.svg" height="14" alt="" /> Google Secret Manager &nbsp;·&nbsp; environment variables &nbsp;·&nbsp; local key files &nbsp;·&nbsp; sealed in the database |
 
 ## Deployment
 
 xprem is one Go process, deployed as a single instance or as many replicas as you need. The project ships a Docker image and a Helm chart to keep the deployment simple, plus `npx eoas server:init`, a utility that sets up the environment for your configuration.
+
+### Dashboard sign-in through Cloudflare Access
+
+When the dashboard sits behind a [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/) application, xprem can sign in whoever Access let through. The login page then signs in automatically through `GET /auth/cloudflare-access` (with a "Continue with Google (Cloudflare Access)" button to retry). The server verifies the Access JWT (the `Cf-Access-Jwt-Assertion` header, or the `CF_Authorization` cookie) against the team's signing keys, and issues a normal dashboard session for the token's email. An email with no account gets one on first visit, as a passwordless admin: the Access policy decides who gets in, so scope it accordingly. An existing account keeps its role, and a disabled one stays refused. Password sign-in keeps working. Requires the database (DB mode).
+
+| Variable | Meaning |
+|---|---|
+| `CF_ACCESS_TEAM_DOMAIN` | The Access team domain, e.g. `https://yourteam.cloudflareaccess.com`. Must equal the token's `iss`. |
+| `CF_ACCESS_AUD` | The Access application's AUD tag; a comma-separated list accepts any of several applications. |
+| `CF_ACCESS_ALLOWED_EMAIL_DOMAINS` | Optional comma-separated list (e.g. `example.com`); tokens for other email domains are refused. |
+
+The feature is off unless both `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` are set. A request without a valid Access token is refused, and no other authentication path changes.
 
 ## Benchmark
 

@@ -22,6 +22,9 @@ func registerPreAuthRoutes(r *mux.Router, container *AppContainer) {
 	corsSubrouter.HandleFunc("/login", container.AuthHandler.LoginHandler).Methods(http.MethodPost)
 	corsSubrouter.HandleFunc("/refreshToken", container.AuthHandler.RefreshTokenHandler).Methods(http.MethodPost)
 
+	corsSubrouter.HandleFunc("/cloudflare-access/config", container.CloudflareAccessHandler.ConfigHandler).Methods(http.MethodGet)
+	corsSubrouter.HandleFunc("/cloudflare-access", container.CloudflareAccessHandler.LoginHandler).Methods(http.MethodGet)
+
 	corsSubrouter.HandleFunc("/sso/config", container.SSOHandler.GetPublicConfigHandler).Methods(http.MethodGet)
 	corsSubrouter.HandleFunc("/sso/login", container.SSOHandler.LoginRedirectHandler).Methods(http.MethodGet)
 	corsSubrouter.HandleFunc("/sso/callback", container.SSOHandler.CallbackHandler).Methods(http.MethodGet)

@@ -20,6 +20,7 @@ import (
 	"xprem/internal/bucket"
 	"xprem/internal/cache"
 	"xprem/internal/cdn"
+	"xprem/internal/cfaccess"
 	"xprem/internal/database"
 	"xprem/internal/database/clickhouse"
 	"xprem/internal/database/postgres"
@@ -38,6 +39,7 @@ import (
 
 type AppContainer struct {
 	AuthHandler                 *dashhandlers.AuthHandler
+	CloudflareAccessHandler     *dashhandlers.CloudflareAccessHandler
 	BlobService                 *services.BlobService
 	DashboardAuthService        *services.DashboardAuthService
 	CliAuthService              *services.CliAuthService
@@ -336,6 +338,12 @@ func InitDependencies(ctx context.Context) (*AppContainer, func()) {
 	rolloutService := services.NewRolloutService(rolloutRepo, channelRepo, updateRepo, deploymentService)
 	rolloutService.SetOnAuditEvent(auditService.Record)
 
+	var cfAccessVerifier *cfaccess.Verifier
+	if cfAccessConfig, ok := config.CloudflareAccess(); ok {
+		cfAccessVerifier = cfaccess.NewVerifier(ctx, cfAccessConfig)
+		log.Printf("🔐 [AUTH] Cloudflare Access dashboard sign-in enabled for %s", cfAccessConfig.TeamDomain)
+	}
+
 	// Shared across handlers; with Redis configured, also across replicas.
 	rateLimiter := ratelimit.New(cache.GetCache())
 
@@ -381,6 +389,7 @@ func InitDependencies(ctx context.Context) (*AppContainer, func()) {
 
 	container := &AppContainer{
 		AuthHandler:                 dashhandlers.NewAuthHandler(dashboardAuthService, rateLimiter),
+		CloudflareAccessHandler:     dashhandlers.NewCloudflareAccessHandler(cfAccessVerifier, dashboardAuthService),
 		DashboardAuthService:        dashboardAuthService,
 		CliAuthService:              cliAuthService,
 		BlobService:                 services.NewBlobService(blobRepo),

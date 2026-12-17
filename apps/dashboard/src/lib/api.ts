@@ -37,7 +37,12 @@ export const describeApiError = (
   };
 };
 
-export type KeysMode = 'local' | 'aws-secrets-manager' | 'environment' | 'database';
+export type KeysMode =
+  | 'local'
+  | 'aws-secrets-manager'
+  | 'gcp-secret-manager'
+  | 'environment'
+  | 'database';
 
 export type KeysConfig = {
   mode: KeysMode;
@@ -45,6 +50,8 @@ export type KeysConfig = {
   privatePath?: string;
   publicSecretId?: string;
   privateSecretId?: string;
+  publicSecretVersionName?: string;
+  privateSecretVersionName?: string;
   publicB64?: string;
   privateB64?: string;
   sealedPublicKey?: string;
@@ -927,6 +934,9 @@ export type UserRecord = {
   // False for an account an admin revoked, or one awaiting approval under SSO
   // manual validation. Disabled accounts cannot sign in.
   enabled: boolean;
+  // False for an account created on a Cloudflare Access sign-in: it has no
+  // password to change.
+  hasPassword: boolean;
   createdAt?: string;
   lastConnectedAt?: string;
 };
@@ -1240,6 +1250,22 @@ export class ApiClient {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: form.toString(),
+    });
+  }
+
+  // Pre-auth: whether the server trusts Cloudflare Access for sign-in.
+  public async getCloudflareAccessConfig() {
+    return this.request<{ enabled: boolean }>(`/auth/cloudflare-access/config`, {
+      method: 'GET',
+    });
+  }
+
+  // Signs in whoever Cloudflare Access already authenticated: the server reads
+  // the Access JWT from the header Access adds or from its CF_Authorization
+  // cookie, which a same-origin request carries.
+  public async loginWithCloudflareAccess() {
+    return this.request<{ token: string; refreshToken: string }>(`/auth/cloudflare-access`, {
+      method: 'GET',
     });
   }
 
